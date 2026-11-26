@@ -1,0 +1,395 @@
+{
+  "info": {
+    "name": "GoFood - Camunda 7",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Jalankan berurutan. Ganti variabel businessKey (mis. ORD-002) setiap mencoba pesanan baru."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/engine-rest"
+    },
+    {
+      "key": "businessKey",
+      "value": "ORD-001"
+    },
+    {
+      "key": "taskId",
+      "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    },
+    {
+      "key": "processInstanceId",
+      "value": ""
+    },
+    {
+      "key": "processState",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Pelanggan - Pesan makanan (mulai proses)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"messageName\": \"Pesanan makanan\",\n  \"businessKey\": \"{{businessKey}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/message",
+        "description": "Memulai instance baru."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Pesan diterima (204)', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. GoPay - Konfirmasi pembayaran",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"messageName\": \"Konfirmasi pembayaran\",\n  \"businessKey\": \"{{businessKey}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/message",
+        "description": "Kirim < 5 menit setelah langkah 1, kalau tidak pesanan kedaluwarsa."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Pesan diterima (204)', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Merchant - Terima pesanan",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"messageName\": \"Pesanan diterima merchant\",\n  \"businessKey\": \"{{businessKey}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/message",
+        "description": "Kirim < 5 menit setelah langkah 2. Setelah ini merchant memasak SAMBIL sistem mencari driver (10 menit)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Pesan diterima (204)', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Merchant - Makanan siap",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"messageName\": \"Makanan siap\",\n  \"businessKey\": \"{{businessKey}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/message",
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Pesan diterima (204)', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5a. Cari task 'Cari & tugaskan driver'",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/task?processInstanceBusinessKey={{businessKey}}&taskDefinitionKey=T4_CariDriver"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const t = pm.response.json();",
+              "pm.test('Task ditemukan', () => pm.expect(t.length).to.be.above(0));",
+              "if (t.length) { pm.collectionVariables.set('taskId', t[0].id); console.log('taskId =', t[0].id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5b. Selesaikan task driver (driver ditemukan)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/task/{{taskId}}/complete"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Task selesai (204)', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6a. Cari task 'Ambil & antar pesanan'",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/task?processInstanceBusinessKey={{businessKey}}&taskDefinitionKey=T5_Antar"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const t = pm.response.json();",
+              "pm.test('Task ditemukan', () => pm.expect(t.length).to.be.above(0));",
+              "if (t.length) { pm.collectionVariables.set('taskId', t[0].id); console.log('taskId =', t[0].id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6b. Selesaikan task antar",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/task/{{taskId}}/complete"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Task selesai (204)', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cek status pesanan",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/history/process-instance?processInstanceBusinessKey={{businessKey}}"
+      }
+    },
+    {
+      "name": "⏱ Picu timer sekarang (tanpa menunggu)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const base = pm.collectionVariables.get('baseUrl'), bk = pm.collectionVariables.get('businessKey');",
+              "pm.sendRequest(base + '/process-instance?businessKey=' + bk, (e, r) => {",
+              "  const inst = r.json(); if (!inst.length) { console.log('Instance tidak aktif'); return; }",
+              "  pm.sendRequest(base + '/job?timers=true&processInstanceId=' + inst[0].id, (e2, r2) => {",
+              "    const jobs = r2.json(); pm.collectionVariables.set('jobId', jobs.length ? jobs[0].id : 'tidak-ada-timer');",
+              "  });",
+              "});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Timer dipicu (204)', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/job/{{jobId}}/execute",
+        "description": "Memicu timer yang sedang menunggu (bayar 10 mnt / merchant 3 mnt / driver 15 mnt) seolah waktunya sudah habis."
+      }
+    },
+    {
+      "name": "🔎 Lihat jalur eksekusi (buka tab Visualize)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const base = pm.collectionVariables.get('baseUrl'), bk = pm.collectionVariables.get('businessKey');",
+              "pm.sendRequest(base + '/history/process-instance?processInstanceBusinessKey=' + bk + '&sortBy=startTime&sortOrder=desc', (e, r) => {",
+              "  const h = r.json(); pm.collectionVariables.set('processInstanceId', h.length ? h[0].id : 'tidak-ada');",
+              "  pm.collectionVariables.set('processState', h.length ? h[0].state : '-');",
+              "});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const rows = pm.response.json().map((a, i) => ({ no: i + 1, nama: a.activityName || a.activityType, tipe: a.activityType, mulai: (a.startTime || '').substring(11, 19), selesai: a.endTime ? a.endTime.substring(11, 19) : '(menunggu)' }));",
+              "const tpl = `<h3>Pesanan {{bk}} — status: {{state}}</h3><table border='1' cellpadding='6' style='border-collapse:collapse;font-family:sans-serif'><tr><th>#</th><th>Aktivitas</th><th>Tipe</th><th>Mulai</th><th>Selesai</th></tr>{{#each rows}}<tr><td>{{no}}</td><td><b>{{nama}}</b></td><td>{{tipe}}</td><td>{{mulai}}</td><td>{{selesai}}</td></tr>{{/each}}</table>`;",
+              "pm.visualizer.set(tpl, { rows, bk: pm.collectionVariables.get('businessKey'), state: pm.collectionVariables.get('processState') });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/history/activity-instance?processInstanceId={{processInstanceId}}&sortBy=startTime&sortOrder=asc"
+      }
+    },
+    {
+      "name": "Skenario lain",
+      "item": [
+        {
+          "name": "Merchant - Tolak pesanan (ganti langkah 3)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"messageName\": \"Pesanan ditolak merchant\",\n  \"businessKey\": \"{{businessKey}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/message",
+            "description": "Pesanan dibatalkan & pelanggan direfund. Merchant tidak dapat kompensasi karena belum memasak."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pesan diterima (204)', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

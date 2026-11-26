@@ -1,0 +1,493 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_GoFood"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="Camunda Modeler" exporterVersion="5.0.0"
+                  modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.22.0">
+
+  <!-- ===================== MESSAGES ===================== -->
+  <bpmn:message id="Msg_Pesanan" name="Pesanan makanan" />
+  <bpmn:message id="Msg_Bayar" name="Konfirmasi pembayaran" />
+  <bpmn:message id="Msg_Terima" name="Pesanan diterima merchant" />
+  <bpmn:message id="Msg_Tolak" name="Pesanan ditolak merchant" />
+  <bpmn:message id="Msg_Siap" name="Makanan siap" />
+  <bpmn:message id="Msg_Kedaluwarsa" name="Notifikasi pesanan kedaluwarsa" />
+  <bpmn:message id="Msg_Batal" name="Notifikasi pesanan dibatalkan" />
+  <bpmn:message id="Msg_Selesai" name="Notifikasi pesanan selesai" />
+
+  <!-- ===================== COLLABORATION ===================== -->
+  <bpmn:collaboration id="Collab_GoFood">
+    <bpmn:participant id="P_Pelanggan" name="Pelanggan" />
+    <bpmn:participant id="P_Merchant" name="Merchant (Restoran)" />
+    <bpmn:participant id="P_GoFood" name="GoFood (Platform)" processRef="Process_GoFood" />
+    <bpmn:participant id="P_GoPay" name="GoPay (Payment Gateway)" />
+
+    <!-- Semua message flow HANYA antar pool yang berbeda -->
+    <bpmn:messageFlow id="MF_Pesan" name="Pesanan makanan" sourceRef="P_Pelanggan" targetRef="Start_Pesanan" />
+    <bpmn:messageFlow id="MF_Tagihan" name="Tagihan pembayaran" sourceRef="T2_Tagih" targetRef="P_GoPay" />
+    <bpmn:messageFlow id="MF_Bayar" name="Konfirmasi pembayaran" sourceRef="P_GoPay" targetRef="Catch_Bayar" />
+    <bpmn:messageFlow id="MF_Kedaluwarsa" name="Notifikasi kedaluwarsa" sourceRef="End_Kedaluwarsa" targetRef="P_Pelanggan" />
+    <bpmn:messageFlow id="MF_Detail" name="Detail pesanan" sourceRef="T3_Teruskan" targetRef="P_Merchant" />
+    <bpmn:messageFlow id="MF_Terima" name="Terima pesanan" sourceRef="P_Merchant" targetRef="Catch_Terima" />
+    <bpmn:messageFlow id="MF_Tolak" name="Tolak pesanan" sourceRef="P_Merchant" targetRef="Catch_Tolak" />
+    <bpmn:messageFlow id="MF_Siap" name="Makanan siap" sourceRef="P_Merchant" targetRef="Catch_Siap" />
+    <bpmn:messageFlow id="MF_BatalMerchant" name="Pembatalan &amp; kompensasi" sourceRef="T8_BatalMerchant" targetRef="P_Merchant" />
+    <bpmn:messageFlow id="MF_Refund" name="Permintaan refund" sourceRef="T6_Refund" targetRef="P_GoPay" />
+    <bpmn:messageFlow id="MF_Batal" name="Notifikasi pembatalan" sourceRef="Throw_Batal" targetRef="P_Pelanggan" />
+    <bpmn:messageFlow id="MF_Selesai" name="Notifikasi pesanan selesai" sourceRef="End_Selesai" targetRef="P_Pelanggan" />
+  </bpmn:collaboration>
+
+  <!-- ===================== PROCESS ===================== -->
+  <bpmn:process id="Process_GoFood" name="Pemrosesan Pesanan GoFood" isExecutable="true" camunda:historyTimeToLive="180">
+    <bpmn:laneSet id="LaneSet_GoFood">
+      <bpmn:lane id="Lane_Sistem" name="Sistem GoFood">
+        <bpmn:flowNodeRef>Start_Pesanan</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T1_Buat</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T2_Tagih</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW_Event</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Catch_Bayar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Timer_Bayar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Kedaluwarsa</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T3_Teruskan</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW_Merchant</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Catch_Terima</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Catch_Tolak</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Timer_Merchant</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW_Gagal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW_Split</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Catch_Siap</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T4_CariDriver</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Timer_Driver</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T8_BatalMerchant</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW_Batal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T6_Refund</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Throw_Batal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Batal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW_Join</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Driver" name="Driver (Mitra)">
+        <bpmn:flowNodeRef>T5_Antar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Selesai</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <!-- Data -->
+    <bpmn:dataObject id="DataObject_Pesanan" />
+    <bpmn:dataObjectReference id="DO_Dibuat" name="Pesanan [dibuat]" dataObjectRef="DataObject_Pesanan">
+      <bpmn:dataState id="DS_Dibuat" name="dibuat" />
+    </bpmn:dataObjectReference>
+    <bpmn:dataObjectReference id="DO_Dibayar" name="Pesanan [dibayar]" dataObjectRef="DataObject_Pesanan">
+      <bpmn:dataState id="DS_Dibayar" name="dibayar" />
+    </bpmn:dataObjectReference>
+    <bpmn:dataObjectReference id="DO_Selesai" name="Pesanan [selesai]" dataObjectRef="DataObject_Pesanan">
+      <bpmn:dataState id="DS_Selesai" name="selesai" />
+    </bpmn:dataObjectReference>
+    <bpmn:dataStoreReference id="DS_DB" name="Database Pesanan" />
+
+    <!-- Start -->
+    <bpmn:startEvent id="Start_Pesanan" name="Pesanan masuk">
+      <bpmn:outgoing>F1</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MED_Start" messageRef="Msg_Pesanan" />
+    </bpmn:startEvent>
+
+    <!-- 1 -->
+    <bpmn:serviceTask id="T1_Buat" name="Validasi &amp; buat pesanan" camunda:expression="${true}">
+      <bpmn:incoming>F1</bpmn:incoming>
+      <bpmn:outgoing>F2</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_Dibuat">
+        <bpmn:targetRef>DO_Dibuat</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_DB">
+        <bpmn:targetRef>DS_DB</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+
+    <!-- 2 -->
+    <bpmn:sendTask id="T2_Tagih" name="Kirim tagihan pembayaran" camunda:expression="${true}">
+      <bpmn:incoming>F2</bpmn:incoming>
+      <bpmn:outgoing>F3</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:eventBasedGateway id="GW_Event">
+      <bpmn:incoming>F3</bpmn:incoming>
+      <bpmn:outgoing>F4</bpmn:outgoing>
+      <bpmn:outgoing>F5</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+
+    <bpmn:intermediateCatchEvent id="Catch_Bayar" name="Pembayaran diterima">
+      <bpmn:incoming>F4</bpmn:incoming>
+      <bpmn:outgoing>F7</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_Dibayar">
+        <bpmn:targetRef>DO_Dibayar</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+      <bpmn:messageEventDefinition id="MED_Bayar" messageRef="Msg_Bayar" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:intermediateCatchEvent id="Timer_Bayar" name="10 menit">
+      <bpmn:incoming>F5</bpmn:incoming>
+      <bpmn:outgoing>F6</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="TED_Bayar">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">PT5M</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:endEvent id="End_Kedaluwarsa" name="Pesanan kedaluwarsa">
+      <bpmn:incoming>F6</bpmn:incoming>
+      <bpmn:messageEventDefinition id="MED_Kedaluwarsa" messageRef="Msg_Kedaluwarsa" />
+    </bpmn:endEvent>
+
+    <!-- 3: pesanan ke merchant dulu (sesuai alur GoFood: merchant terima, baru driver dicari) -->
+    <bpmn:sendTask id="T3_Teruskan" name="Teruskan pesanan ke merchant" camunda:expression="${true}">
+      <bpmn:incoming>F7</bpmn:incoming>
+      <bpmn:outgoing>F8</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:eventBasedGateway id="GW_Merchant">
+      <bpmn:incoming>F8</bpmn:incoming>
+      <bpmn:outgoing>F20</bpmn:outgoing>
+      <bpmn:outgoing>F21</bpmn:outgoing>
+      <bpmn:outgoing>F22</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+
+    <bpmn:intermediateCatchEvent id="Catch_Terima" name="Pesanan diterima merchant">
+      <bpmn:incoming>F20</bpmn:incoming>
+      <bpmn:outgoing>F23</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MED_Terima" messageRef="Msg_Terima" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:intermediateCatchEvent id="Catch_Tolak" name="Pesanan ditolak merchant">
+      <bpmn:incoming>F21</bpmn:incoming>
+      <bpmn:outgoing>F24</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MED_Tolak" messageRef="Msg_Tolak" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:intermediateCatchEvent id="Timer_Merchant" name="3 menit tanpa respons">
+      <bpmn:incoming>F22</bpmn:incoming>
+      <bpmn:outgoing>F25</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="TED_Merchant">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">PT5M</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+
+    <!-- merchant menolak / tidak merespons: tidak ada makanan dibuat, langsung refund -->
+    <bpmn:exclusiveGateway id="GW_Gagal">
+      <bpmn:incoming>F24</bpmn:incoming>
+      <bpmn:incoming>F25</bpmn:incoming>
+      <bpmn:outgoing>F26</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- merchant memasak SAMBIL sistem mencari driver -->
+    <bpmn:parallelGateway id="GW_Split">
+      <bpmn:incoming>F23</bpmn:incoming>
+      <bpmn:outgoing>F9</bpmn:outgoing>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <bpmn:intermediateCatchEvent id="Catch_Siap" name="Makanan siap">
+      <bpmn:incoming>F9</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MED_Siap" messageRef="Msg_Siap" />
+    </bpmn:intermediateCatchEvent>
+
+    <!-- 4 -->
+    <bpmn:userTask id="T4_CariDriver" name="Cari &amp; tugaskan driver" camunda:assignee="demo">
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:boundaryEvent id="Timer_Driver" name="15 menit tanpa driver" attachedToRef="T4_CariDriver" cancelActivity="true">
+      <bpmn:outgoing>F13</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="TED_Driver">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">PT10M</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+
+    <!-- Driver gagal: makanan mungkin sudah/sedang dimasak -> batalkan di merchant + kompensasi -->
+    <bpmn:sendTask id="T8_BatalMerchant" name="Batalkan pesanan &amp; beri kompensasi ke merchant" camunda:expression="${true}">
+      <bpmn:incoming>F13</bpmn:incoming>
+      <bpmn:outgoing>F27</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:exclusiveGateway id="GW_Batal">
+      <bpmn:incoming>F26</bpmn:incoming>
+      <bpmn:incoming>F27</bpmn:incoming>
+      <bpmn:outgoing>F28</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sendTask id="T6_Refund" name="Ajukan refund ke pelanggan" camunda:expression="${true}">
+      <bpmn:incoming>F28</bpmn:incoming>
+      <bpmn:outgoing>F14</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:intermediateThrowEvent id="Throw_Batal" name="Notifikasi pembatalan">
+      <bpmn:incoming>F14</bpmn:incoming>
+      <bpmn:outgoing>F29</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MED_Batal" messageRef="Msg_Batal" />
+    </bpmn:intermediateThrowEvent>
+
+    <!-- TERMINATE: mematikan token lain yang masih menunggu "Makanan siap" -->
+    <bpmn:endEvent id="End_Batal" name="Pesanan dibatalkan">
+      <bpmn:incoming>F29</bpmn:incoming>
+      <bpmn:terminateEventDefinition id="TerminateED_Batal" />
+    </bpmn:endEvent>
+
+    <bpmn:parallelGateway id="GW_Join">
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F15</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <!-- 5 -->
+    <bpmn:userTask id="T5_Antar" name="Ambil &amp; antar pesanan" camunda:assignee="demo">
+      <bpmn:incoming>F15</bpmn:incoming>
+      <bpmn:outgoing>F16</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_Selesai">
+        <bpmn:targetRef>DO_Selesai</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+
+    <bpmn:endEvent id="End_Selesai" name="Pesanan selesai">
+      <bpmn:incoming>F16</bpmn:incoming>
+      <bpmn:messageEventDefinition id="MED_Selesai" messageRef="Msg_Selesai" />
+    </bpmn:endEvent>
+
+    <!-- Sequence flows (hanya di dalam satu pool) -->
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_Pesanan" targetRef="T1_Buat" />
+    <bpmn:sequenceFlow id="F2" sourceRef="T1_Buat" targetRef="T2_Tagih" />
+    <bpmn:sequenceFlow id="F3" sourceRef="T2_Tagih" targetRef="GW_Event" />
+    <bpmn:sequenceFlow id="F4" sourceRef="GW_Event" targetRef="Catch_Bayar" />
+    <bpmn:sequenceFlow id="F5" sourceRef="GW_Event" targetRef="Timer_Bayar" />
+    <bpmn:sequenceFlow id="F6" sourceRef="Timer_Bayar" targetRef="End_Kedaluwarsa" />
+    <bpmn:sequenceFlow id="F7" sourceRef="Catch_Bayar" targetRef="T3_Teruskan" />
+    <bpmn:sequenceFlow id="F8" sourceRef="T3_Teruskan" targetRef="GW_Merchant" />
+    <bpmn:sequenceFlow id="F20" sourceRef="GW_Merchant" targetRef="Catch_Terima" />
+    <bpmn:sequenceFlow id="F21" sourceRef="GW_Merchant" targetRef="Catch_Tolak" />
+    <bpmn:sequenceFlow id="F22" sourceRef="GW_Merchant" targetRef="Timer_Merchant" />
+    <bpmn:sequenceFlow id="F23" sourceRef="Catch_Terima" targetRef="GW_Split" />
+    <bpmn:sequenceFlow id="F24" sourceRef="Catch_Tolak" targetRef="GW_Gagal" />
+    <bpmn:sequenceFlow id="F25" sourceRef="Timer_Merchant" targetRef="GW_Gagal" />
+    <bpmn:sequenceFlow id="F26" sourceRef="GW_Gagal" targetRef="GW_Batal" />
+    <bpmn:sequenceFlow id="F9" sourceRef="GW_Split" targetRef="Catch_Siap" />
+    <bpmn:sequenceFlow id="F10" sourceRef="Catch_Siap" targetRef="GW_Join" />
+    <bpmn:sequenceFlow id="F11" sourceRef="GW_Split" targetRef="T4_CariDriver" />
+    <bpmn:sequenceFlow id="F12" sourceRef="T4_CariDriver" targetRef="GW_Join" />
+    <bpmn:sequenceFlow id="F13" sourceRef="Timer_Driver" targetRef="T8_BatalMerchant" />
+    <bpmn:sequenceFlow id="F27" sourceRef="T8_BatalMerchant" targetRef="GW_Batal" />
+    <bpmn:sequenceFlow id="F28" sourceRef="GW_Batal" targetRef="T6_Refund" />
+    <bpmn:sequenceFlow id="F14" sourceRef="T6_Refund" targetRef="Throw_Batal" />
+    <bpmn:sequenceFlow id="F29" sourceRef="Throw_Batal" targetRef="End_Batal" />
+    <bpmn:sequenceFlow id="F15" sourceRef="GW_Join" targetRef="T5_Antar" />
+    <bpmn:sequenceFlow id="F16" sourceRef="T5_Antar" targetRef="End_Selesai" />
+  </bpmn:process>
+
+  <!-- ===================== DIAGRAM ===================== -->
+  <bpmndi:BPMNDiagram id="Diagram_GoFood">
+    <bpmndi:BPMNPlane id="Plane_GoFood" bpmnElement="Collab_GoFood">
+      <bpmndi:BPMNShape id="P_Pelanggan_di" bpmnElement="P_Pelanggan" isHorizontal="true">
+        <dc:Bounds x="160" y="20" width="1880" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P_Merchant_di" bpmnElement="P_Merchant" isHorizontal="true">
+        <dc:Bounds x="880" y="105" width="700" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P_GoFood_di" bpmnElement="P_GoFood" isHorizontal="true">
+        <dc:Bounds x="160" y="200" width="1880" height="580" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Sistem_di" bpmnElement="Lane_Sistem" isHorizontal="true">
+        <dc:Bounds x="190" y="200" width="1850" height="440" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Driver_di" bpmnElement="Lane_Driver" isHorizontal="true">
+        <dc:Bounds x="190" y="640" width="1850" height="140" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P_GoPay_di" bpmnElement="P_GoPay" isHorizontal="true">
+        <dc:Bounds x="160" y="840" width="1880" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_Pesanan_di" bpmnElement="Start_Pesanan">
+        <dc:Bounds x="232" y="312" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="211" y="355" width="78" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T1_Buat_di" bpmnElement="T1_Buat">
+        <dc:Bounds x="310" y="290" width="110" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T2_Tagih_di" bpmnElement="T2_Tagih">
+        <dc:Bounds x="460" y="290" width="110" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Event_di" bpmnElement="GW_Event">
+        <dc:Bounds x="605" y="305" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch_Bayar_di" bpmnElement="Catch_Bayar">
+        <dc:Bounds x="692" y="312" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="735" y="345" width="62" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Timer_Bayar_di" bpmnElement="Timer_Bayar">
+        <dc:Bounds x="692" y="222" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="688" y="265" width="44" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Kedaluwarsa_di" bpmnElement="End_Kedaluwarsa">
+        <dc:Bounds x="782" y="222" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="825" y="226" width="62" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T3_Teruskan_di" bpmnElement="T3_Teruskan">
+        <dc:Bounds x="860" y="290" width="110" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Merchant_di" bpmnElement="GW_Merchant">
+        <dc:Bounds x="1010" y="305" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch_Terima_di" bpmnElement="Catch_Terima">
+        <dc:Bounds x="1097" y="312" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1082" y="352" width="70" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch_Tolak_di" bpmnElement="Catch_Tolak">
+        <dc:Bounds x="1097" y="442" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1082" y="483" width="70" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Timer_Merchant_di" bpmnElement="Timer_Merchant">
+        <dc:Bounds x="1097" y="562" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1082" y="603" width="70" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Gagal_di" bpmnElement="GW_Gagal">
+        <dc:Bounds x="1175" y="555" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Split_di" bpmnElement="GW_Split">
+        <dc:Bounds x="1260" y="305" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch_Siap_di" bpmnElement="Catch_Siap">
+        <dc:Bounds x="1352" y="222" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1337" y="265" width="66" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T4_CariDriver_di" bpmnElement="T4_CariDriver">
+        <dc:Bounds x="1340" y="290" width="110" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Timer_Driver_di" bpmnElement="Timer_Driver">
+        <dc:Bounds x="1407" y="352" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1440" y="380" width="80" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T8_BatalMerchant_di" bpmnElement="T8_BatalMerchant">
+        <dc:Bounds x="1480" y="420" width="110" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Batal_di" bpmnElement="GW_Batal">
+        <dc:Bounds x="1510" y="555" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T6_Refund_di" bpmnElement="T6_Refund">
+        <dc:Bounds x="1590" y="540" width="110" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Throw_Batal_di" bpmnElement="Throw_Batal">
+        <dc:Bounds x="1730" y="562" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1712" y="603" width="72" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Batal_di" bpmnElement="End_Batal">
+        <dc:Bounds x="1800" y="562" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1790" y="603" width="58" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_Join_di" bpmnElement="GW_Join">
+        <dc:Bounds x="1660" y="305" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T5_Antar_di" bpmnElement="T5_Antar">
+        <dc:Bounds x="1810" y="670" width="110" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Selesai_di" bpmnElement="End_Selesai">
+        <dc:Bounds x="1972" y="692" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1950" y="735" width="80" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DO_Dibuat_di" bpmnElement="DO_Dibuat">
+        <dc:Bounds x="347" y="210" width="36" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="390" y="222" width="84" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DS_DB_di" bpmnElement="DS_DB">
+        <dc:Bounds x="340" y="430" width="50" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="320" y="487" width="90" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DO_Dibayar_di" bpmnElement="DO_Dibayar">
+        <dc:Bounds x="742" y="390" width="36" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="716" y="447" width="88" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DO_Selesai_di" bpmnElement="DO_Selesai">
+        <dc:Bounds x="1750" y="685" width="36" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1724" y="742" width="88" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="268" y="330" /><di:waypoint x="310" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="420" y="330" /><di:waypoint x="460" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="570" y="330" /><di:waypoint x="605" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4"><di:waypoint x="655" y="330" /><di:waypoint x="692" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5"><di:waypoint x="630" y="305" /><di:waypoint x="630" y="240" /><di:waypoint x="692" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F6_di" bpmnElement="F6"><di:waypoint x="728" y="240" /><di:waypoint x="782" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F7_di" bpmnElement="F7"><di:waypoint x="728" y="330" /><di:waypoint x="860" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F8_di" bpmnElement="F8"><di:waypoint x="970" y="330" /><di:waypoint x="1010" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F20_di" bpmnElement="F20"><di:waypoint x="1060" y="330" /><di:waypoint x="1097" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F21_di" bpmnElement="F21"><di:waypoint x="1035" y="355" /><di:waypoint x="1035" y="460" /><di:waypoint x="1097" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F22_di" bpmnElement="F22"><di:waypoint x="1035" y="355" /><di:waypoint x="1035" y="580" /><di:waypoint x="1097" y="580" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F23_di" bpmnElement="F23"><di:waypoint x="1133" y="330" /><di:waypoint x="1260" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F24_di" bpmnElement="F24"><di:waypoint x="1133" y="460" /><di:waypoint x="1200" y="460" /><di:waypoint x="1200" y="555" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F25_di" bpmnElement="F25"><di:waypoint x="1133" y="580" /><di:waypoint x="1175" y="580" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F26_di" bpmnElement="F26"><di:waypoint x="1225" y="580" /><di:waypoint x="1510" y="580" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F9_di" bpmnElement="F9"><di:waypoint x="1285" y="305" /><di:waypoint x="1285" y="240" /><di:waypoint x="1352" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1388" y="240" /><di:waypoint x="1685" y="240" /><di:waypoint x="1685" y="305" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="1310" y="330" /><di:waypoint x="1340" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="1450" y="330" /><di:waypoint x="1660" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13"><di:waypoint x="1425" y="388" /><di:waypoint x="1425" y="460" /><di:waypoint x="1480" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F27_di" bpmnElement="F27"><di:waypoint x="1535" y="500" /><di:waypoint x="1535" y="555" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F28_di" bpmnElement="F28"><di:waypoint x="1560" y="580" /><di:waypoint x="1590" y="580" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14"><di:waypoint x="1700" y="580" /><di:waypoint x="1730" y="580" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F29_di" bpmnElement="F29"><di:waypoint x="1766" y="580" /><di:waypoint x="1800" y="580" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15"><di:waypoint x="1710" y="330" /><di:waypoint x="1865" y="330" /><di:waypoint x="1865" y="670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F16_di" bpmnElement="F16"><di:waypoint x="1920" y="710" /><di:waypoint x="1972" y="710" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Dibuat_di" bpmnElement="DOA_Dibuat"><di:waypoint x="365" y="290" /><di:waypoint x="365" y="260" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_DB_di" bpmnElement="DOA_DB"><di:waypoint x="365" y="370" /><di:waypoint x="365" y="430" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Dibayar_di" bpmnElement="DOA_Dibayar"><di:waypoint x="722" y="345" /><di:waypoint x="750" y="390" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Selesai_di" bpmnElement="DOA_Selesai"><di:waypoint x="1810" y="710" /><di:waypoint x="1786" y="710" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Pesan_di" bpmnElement="MF_Pesan">
+        <di:waypoint x="250" y="80" /><di:waypoint x="250" y="312" />
+        <bpmndi:BPMNLabel><dc:Bounds x="256" y="130" width="90" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Tagihan_di" bpmnElement="MF_Tagihan">
+        <di:waypoint x="515" y="370" /><di:waypoint x="515" y="840" />
+        <bpmndi:BPMNLabel><dc:Bounds x="521" y="805" width="100" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Bayar_di" bpmnElement="MF_Bayar">
+        <di:waypoint x="710" y="840" /><di:waypoint x="710" y="348" />
+        <bpmndi:BPMNLabel><dc:Bounds x="600" y="805" width="105" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Kedaluwarsa_di" bpmnElement="MF_Kedaluwarsa">
+        <di:waypoint x="800" y="222" /><di:waypoint x="800" y="80" />
+        <bpmndi:BPMNLabel><dc:Bounds x="806" y="130" width="110" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Detail_di" bpmnElement="MF_Detail">
+        <di:waypoint x="915" y="290" /><di:waypoint x="915" y="165" />
+        <bpmndi:BPMNLabel><dc:Bounds x="921" y="178" width="72" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Terima_di" bpmnElement="MF_Terima">
+        <di:waypoint x="1115" y="165" /><di:waypoint x="1115" y="312" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1050" y="178" width="60" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Tolak_di" bpmnElement="MF_Tolak">
+        <di:waypoint x="1160" y="165" /><di:waypoint x="1160" y="420" /><di:waypoint x="1115" y="420" /><di:waypoint x="1115" y="442" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1166" y="190" width="70" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Siap_di" bpmnElement="MF_Siap">
+        <di:waypoint x="1370" y="165" /><di:waypoint x="1370" y="222" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1376" y="178" width="66" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_BatalMerchant_di" bpmnElement="MF_BatalMerchant">
+        <di:waypoint x="1535" y="420" /><di:waypoint x="1535" y="165" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1541" y="178" width="90" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Refund_di" bpmnElement="MF_Refund">
+        <di:waypoint x="1645" y="620" /><di:waypoint x="1645" y="840" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1651" y="805" width="90" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Batal_di" bpmnElement="MF_Batal">
+        <di:waypoint x="1748" y="562" /><di:waypoint x="1748" y="80" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1754" y="130" width="100" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Selesai_di" bpmnElement="MF_Selesai">
+        <di:waypoint x="1990" y="692" /><di:waypoint x="1990" y="80" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1996" y="130" width="100" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
